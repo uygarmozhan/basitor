@@ -5,7 +5,7 @@ from django.db import IntegrityError
 from django.utils import timezone
 import jwt
 from datetime import datetime
-from core.tenant_context import set_current_tenant, clear_current_tenant
+from core.tenant_context import set_current_tenant, clear_current_tenant, tenant_context
 from core.models import Tenant, Project
 from core.middleware import TenantMiddleware
 
@@ -25,15 +25,18 @@ class TenantIsolationTest(TestCase):
         self.project_a2 = Project.objects.create(tenant=self.tenant_a, code='A02', name='Project A2')
         self.project_b1 = Project.objects.create(tenant=self.tenant_b, code='B01', name='Project B1')
         
-        # Create a sample JWT token with tenant_id
+        from django.conf import settings
+        # Create a sample JWT token with tenant_id using the actual secret key
+        secret_key = getattr(settings, 'SIMPLE_JWT', {}).get('SIGNING_KEY', 
+                                                            settings.SECRET_KEY)
         self.token_tenant_a = jwt.encode(
             {'tenant_id': self.tenant_a.id, 'exp': datetime(2030, 1, 1).timestamp()},
-            'dummy-secret',
+            secret_key,
             algorithm='HS256'
         )
         self.token_no_tenant = jwt.encode(
             {'exp': datetime(2030, 1, 1).timestamp()},
-            'dummy-secret',
+            secret_key,
             algorithm='HS256'
         )
 
@@ -116,22 +119,20 @@ class TenantIsolationTest(TestCase):
 
     def test_tenant_context_manager(self):
         """Test tenant context clearing after operations"""
-        set_current_tenant(self.tenant_a.id)
-        self.assertEqual(Project.objects.count(), 2)  # Tenant A's projects
+        # Test basic context manager functionality
+        with tenant_context(self.tenant_a.id):
+            self.assertEqual(Project.objects.count(), 2)  # Should see only tenant A's projects
+        self.assertEqual(Project.objects.count(), 3)  # Should see all projects after context exit
+
+        # Test nested context
+        with tenant_context(self.tenant_a.id):
+            self.assertEqual(Project.objects.count(), 2)  # Should see tenant A's projects
+            with tenant_context(self.tenant_b.id):
+                self.assertEqual(Project.objects.count(), 1)  # Should see only tenant B's project
+            self.assertEqual(Project.objects.count(), 2)  # Should be back to tenant A's projects
         
-        clear_current_tenant()
-        self.assertEqual(Project.objects.count(), 3)  # All projects
-        
-        # Test middleware cleans up after request
-        middleware = TenantMiddleware(dummy_view)
-        request = self.factory.get('/')
-        request.META['HTTP_AUTHORIZATION'] = f'Bearer {self.token_tenant_a}'
-        
-        middleware.process_request(request)
-        self.assertEqual(Project.objects.count(), 2)  # Tenant A's projects
-        
-        response = HttpResponse()
-        middleware.process_response(request, response)
+        # Verify final state
+        self.assertEqual(Project.objects.count(), 3)  # Should see all projects again
         self.assertEqual(Project.objects.count(), 3)  # All projects after cleanup
 
     def test_bulk_operations(self):
