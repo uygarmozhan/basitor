@@ -5,8 +5,8 @@ from .models import Tenant, Project
 @admin.register(Tenant)
 class TenantAdmin(admin.ModelAdmin):
     list_display = ('id', 'name', 'subscription_plan', 'subscription_expires', 
-                   'tenant_max_users', 'active', 'created_at')
-    list_filter = ('active', 'subscription_plan')
+                   'tenant_max_users', 'tenant_admin', 'active', 'created_at')
+    list_filter = ('active', 'subscription_plan', 'tenant_admin')
     search_fields = ('name',)
     ordering = ('name',)
 

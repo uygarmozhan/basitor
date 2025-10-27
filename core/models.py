@@ -6,6 +6,7 @@ from .tenant_context import get_current_tenant
 
 from django.core.cache import cache
 from django.utils import timezone
+from django.conf import settings
 
 class Tenant(models.Model):
     name = models.CharField(max_length=200, unique=True, db_index=True)
@@ -20,6 +21,15 @@ class Tenant(models.Model):
             models.Index(fields=['subscription_plan', 'active']),
             models.Index(fields=['subscription_expires', 'active']),
         ]
+    # Optional tenant-level admin user (nullable). Stored as FK to the
+    # project's user model. Use SET_NULL to avoid cascade deletes.
+    tenant_admin = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='admin_of_tenants',
+    )
 
     def __str__(self):
         return self.name
