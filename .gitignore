@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.sqlite3
+env/
+venv/
+.env
+.env.*
+node_modules/
+dist/
+build/
+*.log
+media/
+staticfiles/
+.pytest_cache/
+*.pyc
+celerybeat-schedule
+docker-compose.override.yml
